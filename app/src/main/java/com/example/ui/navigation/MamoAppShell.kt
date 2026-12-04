@@ -2,6 +2,7 @@ package com.example.ui.navigation
 
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -13,11 +14,13 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -117,6 +120,10 @@ private fun MamoMainScaffold(
     val converterState by viewModel.converter.collectAsStateWithLifecycle()
     val previewState by viewModel.preview.collectAsStateWithLifecycle()
 
+    val defaultTreeInitialUri = remember { viewModel.storageRepo.defaultPrimaryStorageInitialUri() }
+    var showStorageAccessDialog by rememberSaveable { mutableStateOf(false) }
+    var hasEvaluatedStoragePrompt by rememberSaveable { mutableStateOf(false) }
+
     LaunchedEffect(incomingUri) {
         if (incomingUri != null) {
             viewModel.loadArchiveFromUri(incomingUri)
@@ -124,11 +131,35 @@ private fun MamoMainScaffold(
         }
     }
 
-    // SAF & Document Pickers
+    LaunchedEffect(safRoots) {
+        if (!hasEvaluatedStoragePrompt && incomingUri == null) {
+            delay(280)
+            if (safRoots.isEmpty()) {
+                showStorageAccessDialog = true
+            }
+            hasEvaluatedStoragePrompt = true
+        }
+    }
+
+    // SAF & Document Pickers & Photo Picker
     val safTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
         uri?.let {
+            showStorageAccessDialog = false
             viewModel.registerSafRoot(it)
             navController.navigate(RouteExplorer)
+        }
+    }
+    val pickMediaLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia()
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            viewModel.handlePickedMediaUris(uris) { file, uri ->
+                viewModel.loadPreviewFile(file, uri)
+                navController.navigate(RoutePreview)
+            }
+            if (uris.size > 1) {
+                navController.navigate(RouteExplorer)
+            }
         }
     }
     val archiveDestTreeLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -269,7 +300,15 @@ private fun MamoMainScaffold(
                                 viewModel.openSafTree(Uri.parse(root.treeUri), root.displayName, clearStack = true)
                                 navigateTopTab(RouteExplorer)
                             },
-                            onRequestMountSaf = { safTreeLauncher.launch(null) },
+                            onUnmountSafRoot = { root ->
+                                viewModel.unmountSafRoot(root.treeUri)
+                            },
+                            onRequestMountSaf = { safTreeLauncher.launch(defaultTreeInitialUri) },
+                            onPickMedia = {
+                                pickMediaLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                )
+                            },
                             onToggleTheme = { viewModel.cycleTheme() },
                             onToggleLanguage = { viewModel.toggleLanguageQuick(strings.isArabic) },
                             onOpenSettings = { navController.navigate(RouteSettings) }
@@ -325,7 +364,12 @@ private fun MamoMainScaffold(
                                 }
                             },
                             onShareNodes = viewModel.storageRepo::createShareIntent,
-                            onMountSaf = { safTreeLauncher.launch(null) }
+                            onMountSaf = { safTreeLauncher.launch(defaultTreeInitialUri) },
+                            onPickMedia = {
+                                pickMediaLauncher.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                                )
+                            }
                         )
                     }
 
@@ -365,7 +409,7 @@ private fun MamoMainScaffold(
                             },
                             onToggleAutoSubfolder = viewModel::setArchiveAutoSubfolder,
                             onConflictPolicyChanged = viewModel::setArchiveConflictPolicy,
-                            onPickDestinationFolder = { archiveDestTreeLauncher.launch(null) },
+                            onPickDestinationFolder = { archiveDestTreeLauncher.launch(defaultTreeInitialUri) },
                             onExtractAll = { viewModel.extractArchiveNow(onlySelected = false) },
                             onExtractSelected = { viewModel.extractArchiveNow(onlySelected = true) },
                             onExtractInBackground = { viewModel.extractArchiveInBackground(onlySelected = false) },
@@ -402,7 +446,7 @@ private fun MamoMainScaffold(
                             state = createState,
                             onBack = { navController.popBackStack() },
                             onPickFiles = { pickCompressFilesLauncher.launch(arrayOf("*/*")) },
-                            onPickDestination = { createDestTreeLauncher.launch(null) },
+                            onPickDestination = { createDestTreeLauncher.launch(defaultTreeInitialUri) },
                             onConfigChanged = { fmt, lvl, pw, name ->
                                 viewModel.updateCreateArchiveConfig(fmt, lvl, pw, name)
                             },
@@ -466,5 +510,58 @@ private fun MamoMainScaffold(
                 }
             }
         }
+    }
+
+    if (showStorageAccessDialog) {
+        AlertDialog(
+            onDismissRequest = { showStorageAccessDialog = false },
+            icon = {
+                Icon(
+                    imageVector = Icons.Rounded.PhonelinkSetup,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+            },
+            title = { Text(strings.storageAccessTitle) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = strings.storageAccessSubtitle,
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            showStorageAccessDialog = false
+                            pickMediaLauncher.launch(
+                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize()
+                    ) {
+                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text(strings.pickMediaBtn)
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showStorageAccessDialog = false
+                        safTreeLauncher.launch(defaultTreeInitialUri)
+                    },
+                    modifier = Modifier.testTag("dialog_grant_storage_button")
+                ) {
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(strings.grantStorageAccessBtn)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showStorageAccessDialog = false }) {
+                    Text(strings.continueWorkspaceBtn)
+                }
+            }
+        )
     }
 }

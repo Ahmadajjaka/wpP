@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
@@ -135,6 +136,19 @@ class StorageRepository(
         return list
     }
 
+    fun defaultPrimaryStorageInitialUri(): Uri? {
+        return runCatching {
+            DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:")
+        }.getOrNull()
+    }
+
+    fun releaseSafPermission(treeUri: Uri) {
+        runCatching {
+            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            context.contentResolver.releasePersistableUriPermission(treeUri, flags)
+        }
+    }
+
     suspend fun listLocalDirectory(
         dir: File,
         showHidden: Boolean,
@@ -194,30 +208,64 @@ class StorageRepository(
         largeFileThresholdMb: Int,
         showHidden: Boolean,
         sortField: SortField,
-        sortOrder: SortOrder
+        sortOrder: SortOrder,
+        safTreeUris: List<Uri> = emptyList()
     ): List<FileNode> = withContext(Dispatchers.IO) {
+        val safFiles by lazy {
+            safTreeUris.flatMap { collectSafFilesRecursive(it, showHidden = showHidden) }
+        }
         val nodes = when (category) {
-            ExplorerCategory.RECENT -> queryMediaStoreFiles(
-                selection = null,
-                selectionArgs = null,
-                limit = 100
-            )
-            ExplorerCategory.DOWNLOADS -> queryDownloads()
-            ExplorerCategory.DOCUMENTS -> queryMediaStoreFiles(
-                selection = "${MediaStore.Files.FileColumns.MIME_TYPE} IN (?, ?, ?, ?, ?, ?, ?)",
-                selectionArgs = arrayOf(
-                    "application/pdf",
-                    "text/plain",
-                    "text/csv",
-                    "application/msword",
-                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    "application/vnd.ms-excel",
-                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+            ExplorerCategory.RECENT -> {
+                val mediaRecent = queryMediaStoreFiles(
+                    selection = null,
+                    selectionArgs = null,
+                    limit = 100
                 )
-            )
-            ExplorerCategory.IMAGES -> queryMediaStoreTyped(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
-            ExplorerCategory.VIDEOS -> queryMediaStoreTyped(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
-            ExplorerCategory.AUDIO -> queryMediaStoreTyped(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+                val localRecent = collectLocalFilesRecursive(workspaceRoot, showHidden).map { toLocalFileNode(it) }
+                (localRecent + safFiles + mediaRecent).distinctBy { it.name + it.sizeBytes }
+                    .sortedByDescending { it.lastModified }
+                    .take(150)
+            }
+            ExplorerCategory.DOWNLOADS -> {
+                val mediaDl = queryDownloads()
+                val safDl = safFiles.filter { it.id.contains("Download", ignoreCase = true) }
+                (safDl + mediaDl).distinctBy { it.name + it.sizeBytes }
+            }
+            ExplorerCategory.DOCUMENTS -> {
+                val mediaDocs = queryMediaStoreFiles(
+                    selection = "${MediaStore.Files.FileColumns.MIME_TYPE} IN (?, ?, ?, ?, ?, ?, ?)",
+                    selectionArgs = arrayOf(
+                        "application/pdf",
+                        "text/plain",
+                        "text/csv",
+                        "application/msword",
+                        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                        "application/vnd.ms-excel",
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                    )
+                )
+                val docExts = setOf("pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "csv", "odt", "ods", "odp")
+                val safDocs = safFiles.filter { it.name.substringAfterLast('.', "").lowercase() in docExts }
+                val localDocs = collectLocalFilesRecursive(workspaceRoot, showHidden)
+                    .filter { it.extension.lowercase() in docExts }
+                    .map { toLocalFileNode(it) }
+                (localDocs + safDocs + mediaDocs).distinctBy { it.name + it.sizeBytes }
+            }
+            ExplorerCategory.IMAGES -> {
+                val mediaImgs = queryMediaStoreTyped(MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
+                val safImgs = safFiles.filter { it.mimeType.startsWith("image/") }
+                (safImgs + mediaImgs).distinctBy { it.name + it.sizeBytes }
+            }
+            ExplorerCategory.VIDEOS -> {
+                val mediaVids = queryMediaStoreTyped(MediaStore.Video.Media.EXTERNAL_CONTENT_URI)
+                val safVids = safFiles.filter { it.mimeType.startsWith("video/") }
+                (safVids + mediaVids).distinctBy { it.name + it.sizeBytes }
+            }
+            ExplorerCategory.AUDIO -> {
+                val mediaAud = queryMediaStoreTyped(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI)
+                val safAud = safFiles.filter { it.mimeType.startsWith("audio/") }
+                (safAud + mediaAud).distinctBy { it.name + it.sizeBytes }
+            }
             ExplorerCategory.ARCHIVES -> {
                 val mediaArchives = queryMediaStoreFiles(
                     selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR " +
@@ -227,20 +275,24 @@ class StorageRepository(
                         "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?",
                     selectionArgs = arrayOf("%.zip", "%.rar", "%.7z", "%.tar%", "%.gz")
                 )
+                val archiveExts = setOf("zip", "rar", "7z", "tar", "gz", "tgz", "bz2", "tbz2", "xz", "txz", "z", "iso", "cab", "arj", "lzh", "lzma", "zst", "cpio", "wim", "dmg")
+                val safArchives = safFiles.filter { it.name.substringAfterLast('.', "").lowercase() in archiveExts }
                 val localArchives = collectLocalFilesRecursive(workspaceRoot, showHidden = true)
                     .filter { FileRecognizer.inspectFile(it).isArchive }
                     .map { toLocalFileNode(it) }
-                (localArchives + mediaArchives).distinctBy { it.name + it.sizeBytes }
+                (localArchives + safArchives + mediaArchives).distinctBy { it.name + it.sizeBytes }
             }
             ExplorerCategory.APK_FILES -> {
                 val mediaApks = queryMediaStoreFiles(
                     selection = "${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ? OR ${MediaStore.Files.FileColumns.DISPLAY_NAME} LIKE ?",
                     selectionArgs = arrayOf("%.apk", "%.xapk")
                 )
+                val apkExts = setOf("apk", "xapk", "apks", "aab")
+                val safApks = safFiles.filter { it.name.substringAfterLast('.', "").lowercase() in apkExts }
                 val localApks = collectLocalFilesRecursive(workspaceRoot, showHidden = true)
-                    .filter { it.extension.lowercase() in setOf("apk", "xapk", "apks", "aab") }
+                    .filter { it.extension.lowercase() in apkExts }
                     .map { toLocalFileNode(it) }
-                (localApks + mediaApks).distinctBy { it.name + it.sizeBytes }
+                (localApks + safApks + mediaApks).distinctBy { it.name + it.sizeBytes }
             }
             ExplorerCategory.LARGE_FILES -> {
                 val minBytes = largeFileThresholdMb.toLong() * 1024L * 1024L
@@ -248,18 +300,27 @@ class StorageRepository(
                     selection = "${MediaStore.Files.FileColumns.SIZE} >= ?",
                     selectionArgs = arrayOf(minBytes.toString())
                 )
+                val safLarge = safFiles.filter { it.sizeBytes >= minBytes }
                 val localLarge = collectLocalFilesRecursive(workspaceRoot, showHidden = true)
                     .filter { it.length() >= minBytes }
                     .map { toLocalFileNode(it) }
-                (localLarge + mediaLarge).distinctBy { it.id }
+                (localLarge + safLarge + mediaLarge).distinctBy { it.id }
             }
             ExplorerCategory.HIDDEN_FILES -> {
-                collectLocalFilesRecursive(workspaceRoot, showHidden = true)
+                val localHidden = collectLocalFilesRecursive(workspaceRoot, showHidden = true)
                     .filter { it.name.startsWith(".") }
                     .map { toLocalFileNode(it) }
+                val safHidden = safTreeUris.flatMap { collectSafFilesRecursive(it, showHidden = true) }
+                    .filter { it.name.startsWith(".") }
+                (localHidden + safHidden).distinctBy { it.id }
             }
             ExplorerCategory.INTERNAL_STORAGE -> {
-                listLocalDirectory(workspaceRoot, showHidden, sortField, sortOrder)
+                val extDir = runCatching { Environment.getExternalStorageDirectory() }.getOrNull()
+                if (extDir != null && extDir.exists() && extDir.canRead() && !extDir.listFiles().isNullOrEmpty()) {
+                    listLocalDirectory(extDir, showHidden, sortField, sortOrder)
+                } else {
+                    listLocalDirectory(workspaceRoot, showHidden, sortField, sortOrder)
+                }
             }
             ExplorerCategory.SD_CARD -> {
                 val removableDir = getStorageVolumes()
@@ -278,11 +339,13 @@ class StorageRepository(
 
     suspend fun searchFiles(
         filter: AdvancedSearchFilter,
-        currentDir: File?
+        currentDir: File?,
+        safTreeUris: List<Uri> = emptyList()
     ): List<FileNode> = withContext(Dispatchers.IO) {
         val searchRoot = currentDir ?: workspaceRoot
         val localMatches = collectLocalFilesRecursive(searchRoot, filter.includeHidden)
             .map { toLocalFileNode(it) }
+        val safMatches = safTreeUris.flatMap { collectSafFilesRecursive(it, filter.includeHidden, maxFiles = 200) }
 
         val mediaMatches = if (filter.query.isNotBlank()) {
             queryMediaStoreFiles(
@@ -294,7 +357,7 @@ class StorageRepository(
             emptyList()
         }
 
-        val combined = (localMatches + mediaMatches).distinctBy { it.id }
+        val combined = (localMatches + safMatches + mediaMatches).distinctBy { it.id }
         val minBytes = filter.minSizeMb.toLong() * 1024L * 1024L
         combined.filter { node ->
             val matchesQuery = filter.query.isBlank() || node.name.contains(filter.query, ignoreCase = true)
@@ -688,6 +751,43 @@ class StorageRepository(
             .onEnter { dir -> showHidden || !dir.name.startsWith(".") }
             .filter { it.isFile && (showHidden || !it.name.startsWith(".")) }
             .toList()
+    }
+
+    private fun collectSafFilesRecursive(
+        treeUri: Uri,
+        showHidden: Boolean,
+        maxFiles: Int = 250,
+        maxDepth: Int = 4
+    ): List<FileNode> {
+        val root = runCatching { DocumentFile.fromTreeUri(context, treeUri) }.getOrNull() ?: return emptyList()
+        val results = mutableListOf<FileNode>()
+        fun walk(dir: DocumentFile, depth: Int) {
+            if (depth > maxDepth || results.size >= maxFiles) return
+            val children = runCatching { dir.listFiles() }.getOrNull() ?: return
+            for (doc in children) {
+                if (results.size >= maxFiles) break
+                val name = doc.name ?: continue
+                if (!showHidden && name.startsWith(".")) continue
+                if (doc.isDirectory) {
+                    walk(doc, depth + 1)
+                } else {
+                    results.add(
+                        FileNode(
+                            id = doc.uri.toString(),
+                            name = name,
+                            isDirectory = false,
+                            sizeBytes = doc.length(),
+                            lastModified = doc.lastModified(),
+                            mimeType = doc.type ?: guessMimeFromName(name),
+                            contentUri = doc.uri,
+                            isHidden = name.startsWith(".")
+                        )
+                    )
+                }
+            }
+        }
+        walk(root, 0)
+        return results
     }
 
     private fun toLocalFileNode(file: File): FileNode {

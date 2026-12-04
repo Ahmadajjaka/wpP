@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.core.storage.AdvancedSearchFilter
+import com.example.core.storage.ExplorerCategory
 import com.example.core.storage.FileNode
 import com.example.core.storage.SortField
 import com.example.core.storage.SortOrder
@@ -63,7 +64,8 @@ fun ExplorerScreen(
     onCompressSelected: (List<FileNode>) -> Unit,
     onSmartInspectNode: (FileNode) -> Unit,
     onShareNodes: (List<FileNode>) -> Intent?,
-    onMountSaf: () -> Unit
+    onMountSaf: () -> Unit,
+    onPickMedia: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
@@ -324,6 +326,56 @@ fun ExplorerScreen(
 
             if (state.isLoading) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+
+            if (state.needsSafAccessPrompt) {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                    )
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = strings.storageAccessBannerTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = strings.storageAccessBannerBody,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = onMountSaf,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("explorer_grant_storage_button")
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.grantStorageAccessBtn)
+                            }
+                            if (state.currentCategory == ExplorerCategory.IMAGES || state.currentCategory == ExplorerCategory.VIDEOS) {
+                                OutlinedButton(
+                                    onClick = onPickMedia,
+                                    modifier = Modifier.minimumInteractiveComponentSize()
+                                ) {
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(strings.pickMediaBtn)
+                                }
+                            }
+                        }
+                    }
+                }
             }
 
             if (state.items.isEmpty() && !state.isLoading) {

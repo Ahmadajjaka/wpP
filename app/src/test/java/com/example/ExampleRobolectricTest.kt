@@ -7,6 +7,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.core.converter.FileConverterEngine
 import com.example.core.converter.ImageTargetFormat
@@ -97,8 +98,9 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun homeDashboard_displaysExtractAnyArchive_andHandlesClick() {
+    fun homeDashboard_displaysExtractAnyArchive_andHandlesStorageAccessRequest() {
         var extractClicked = false
+        var storageGrantClicked = false
         composeTestRule.setContent {
             MamoFilesTheme(themePreference = ThemePreference.DARK) {
                 CompositionLocalProvider(LocalAppStrings provides EnglishStrings) {
@@ -117,7 +119,9 @@ class ExampleRobolectricTest {
                         onNavigateSearch = {},
                         onOpenCategory = { _, _ -> },
                         onOpenSafRoot = {},
-                        onRequestMountSaf = {},
+                        onUnmountSafRoot = {},
+                        onRequestMountSaf = { storageGrantClicked = true },
+                        onPickMedia = {},
                         onToggleTheme = {},
                         onToggleLanguage = {},
                         onOpenSettings = {}
@@ -126,9 +130,17 @@ class ExampleRobolectricTest {
             }
         }
 
+        composeTestRule.waitForIdle()
         composeTestRule.onNodeWithText("Extract Any Archive").assertIsDisplayed()
         composeTestRule.onNodeWithTag("extract_any_archive_button").performClick()
+        composeTestRule.waitForIdle()
         assertTrue(extractClicked)
+
+        composeTestRule.onNodeWithTag("request_storage_access_card_button")
+            .performScrollTo()
+            .performClick()
+        composeTestRule.waitForIdle()
+        assertTrue(storageGrantClicked)
     }
 
     @Test

@@ -60,7 +60,9 @@ fun HomeDashboardScreen(
     onNavigateSearch: () -> Unit,
     onOpenCategory: (ExplorerCategory, String) -> Unit,
     onOpenSafRoot: (SafRootEntity) -> Unit,
+    onUnmountSafRoot: (SafRootEntity) -> Unit,
     onRequestMountSaf: () -> Unit,
+    onPickMedia: () -> Unit,
     onToggleTheme: () -> Unit,
     onToggleLanguage: () -> Unit,
     onOpenSettings: () -> Unit
@@ -211,6 +213,9 @@ fun HomeDashboardScreen(
                     QuickActionPill(strings.openFile, Icons.Rounded.FileOpen, "qa_open_file", onOpenFilePicker)
                 }
                 item {
+                    QuickActionPill(strings.pickMediaBtn, Icons.Rounded.PhotoLibrary, "qa_pick_media", onPickMedia)
+                }
+                item {
                     QuickActionPill(strings.compressFiles, Icons.Rounded.Archive, "qa_compress", onNavigateCompress)
                 }
                 item {
@@ -299,10 +304,63 @@ fun HomeDashboardScreen(
                         }
                     }
                 }
-                if (safRoots.isNotEmpty()) {
+                if (safRoots.isEmpty()) {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(18.dp))
+                            .clickable(onClick = onRequestMountSaf),
+                        shape = RoundedCornerShape(18.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                        )
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.PhonelinkSetup,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                                Text(
+                                    text = strings.storageAccessBannerTitle,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text(
+                                text = strings.storageAccessBannerBody,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            Button(
+                                onClick = onRequestMountSaf,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("request_storage_access_card_button")
+                            ) {
+                                Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(Modifier.width(6.dp))
+                                Text(strings.grantStorageAccessBtn)
+                            }
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "${strings.mountedFoldersCount} (${safRoots.size})",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(safRoots) { root ->
-                            AssistChip(
+                            InputChip(
+                                selected = true,
                                 onClick = { onOpenSafRoot(root) },
                                 label = { Text(root.displayName) },
                                 leadingIcon = {
@@ -310,6 +368,18 @@ fun HomeDashboardScreen(
                                         if (root.isSdCard) Icons.Rounded.SdCard else Icons.Rounded.FolderShared,
                                         contentDescription = null
                                     )
+                                },
+                                trailingIcon = {
+                                    IconButton(
+                                        onClick = { onUnmountSafRoot(root) },
+                                        modifier = Modifier.size(20.dp)
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.Close,
+                                            contentDescription = strings.cancel,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 }
                             )
                         }

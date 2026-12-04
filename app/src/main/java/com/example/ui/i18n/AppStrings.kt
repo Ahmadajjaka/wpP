@@ -106,7 +106,15 @@ data class AppStrings(
     val qualityLabel: String,
     val selectedCount: String,
     val computeSize: String,
-    val inspectFile: String
+    val inspectFile: String,
+    val storageAccessTitle: String,
+    val storageAccessSubtitle: String,
+    val grantStorageAccessBtn: String,
+    val pickMediaBtn: String,
+    val continueWorkspaceBtn: String,
+    val storageAccessBannerTitle: String,
+    val storageAccessBannerBody: String,
+    val mountedFoldersCount: String
 )
 
 val EnglishStrings = AppStrings(
@@ -209,7 +217,15 @@ val EnglishStrings = AppStrings(
     qualityLabel = "Output Quality",
     selectedCount = "Selected",
     computeSize = "Calculate Size",
-    inspectFile = "Smart Inspect"
+    inspectFile = "Smart Inspect",
+    storageAccessTitle = "Access Phone Files & Storage",
+    storageAccessSubtitle = "Grant MAMO Files permission to browse, manage, extract, and compress folders on your device and SD card. All processing stays 100% offline.",
+    grantStorageAccessBtn = "Grant Folder Access",
+    pickMediaBtn = "Pick Photos & Videos",
+    continueWorkspaceBtn = "Use App Workspace Only",
+    storageAccessBannerTitle = "Phone Storage Not Mounted",
+    storageAccessBannerBody = "Tap to select a phone folder (Downloads, Documents, or SD Card) and allow persistent file access.",
+    mountedFoldersCount = "Mounted Device Folders"
 )
 
 val ArabicStrings = AppStrings(
@@ -312,7 +328,15 @@ val ArabicStrings = AppStrings(
     qualityLabel = "جودة الإخراج",
     selectedCount = "محدد",
     computeSize = "حساب الحجم",
-    inspectFile = "فحص ذكي"
+    inspectFile = "فحص ذكي",
+    storageAccessTitle = "الوصول إلى تخزين الملفات والهاتف",
+    storageAccessSubtitle = "امنح MAMO Files إذن الوصول لتصفح وإدارة وضغط وفك ضغط المجلدات في ذاكرة الهاتف وبطاقة SD. جميع العمليات تتم محلياً دون إنترنت.",
+    grantStorageAccessBtn = "منح إذن الوصول للمجلدات",
+    pickMediaBtn = "اختيار صور وفيديو",
+    continueWorkspaceBtn = "استخدام مساحة التطبيق فقط",
+    storageAccessBannerTitle = "تخزين الهاتف غير مربوط بعد",
+    storageAccessBannerBody = "اضغط لاختيار مجلد من الهاتف (التنزيلات أو المستندات أو بطاقة SD) ومنح إذن الوصول الدائم للملفات.",
+    mountedFoldersCount = "المجلدات المربوطة من الهاتف"
 )
 
 val LocalAppStrings = staticCompositionLocalOf { EnglishStrings }

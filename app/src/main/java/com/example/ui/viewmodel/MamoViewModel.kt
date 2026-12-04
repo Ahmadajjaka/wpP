@@ -45,7 +45,8 @@ data class ExplorerUiState(
     val isLoading: Boolean = false,
     val clipboard: ClipboardState? = null,
     val computedSizes: Map<String, Long> = emptyMap(),
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val needsSafAccessPrompt: Boolean = false
 )
 
 data class ArchiveUiState(
@@ -158,7 +159,24 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshVolumes()
+        reconcilePersistedSafPermissions()
         openLocalDirectory(storageRepo.workspaceRoot)
+    }
+
+    private fun reconcilePersistedSafPermissions() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val resolver = getApplication<Application>().contentResolver
+            val persisted = resolver.persistedUriPermissions.filter { it.isReadPermission }
+            persisted.forEach { perm ->
+                val uri = perm.uri
+                val doc = DocumentFile.fromTreeUri(getApplication(), uri)
+                if (doc != null && doc.exists()) {
+                    val name = doc.name ?: "Device Folder"
+                    val isSd = uri.toString().contains("primary", ignoreCase = true).not()
+                    repo.addSafRoot(SafRootEntity(uri.toString(), name, isSd))
+                }
+            }
+        }
     }
 
     fun refreshVolumes() {
@@ -221,11 +239,45 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
             resolver.takePersistableUriPermission(uri, flags)
         }
         val doc = DocumentFile.fromTreeUri(getApplication(), uri)
-        val name = doc?.name ?: "External Storage"
+        val name = doc?.name ?: "Device Storage"
         val isSd = uri.toString().contains("primary", ignoreCase = true).not()
         viewModelScope.launch {
             repo.addSafRoot(SafRootEntity(uri.toString(), name, isSd))
             openSafTree(uri, name, clearStack = true)
+        }
+    }
+
+    fun unmountSafRoot(treeUri: String) {
+        viewModelScope.launch {
+            storageRepo.releaseSafPermission(Uri.parse(treeUri))
+            repo.removeSafRoot(treeUri)
+            refreshCurrentExplorer()
+        }
+    }
+
+    fun handlePickedMediaUris(uris: List<Uri>, onOpenPreview: (File, Uri?) -> Unit) {
+        if (uris.isEmpty()) return
+        viewModelScope.launch(Dispatchers.IO) {
+            val mediaDir = File(storageRepo.workspaceRoot, "PickedMedia").apply { mkdirs() }
+            val stagedFiles = uris.mapNotNull { uri ->
+                runCatching {
+                    val name = storageRepo.resolveDisplayName(uri) ?: "media_${System.currentTimeMillis()}"
+                    val staged = storageRepo.materializeToLocalCache(uri, name)
+                    val target = File(mediaDir, name)
+                    if (staged.absolutePath != target.absolutePath) {
+                        staged.copyTo(target, overwrite = true)
+                    }
+                    target
+                }.getOrNull()
+            }
+            if (stagedFiles.size == 1) {
+                val first = stagedFiles.first()
+                withContext(Dispatchers.Main) {
+                    onOpenPreview(first, uris.firstOrNull())
+                }
+            } else if (stagedFiles.isNotEmpty()) {
+                openLocalDirectory(mediaDir)
+            }
         }
     }
 
@@ -241,7 +293,8 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
                     currentCategory = null,
                     isSearchMode = false,
                     selectedIds = emptySet(),
-                    isLoading = true
+                    isLoading = true,
+                    needsSafAccessPrompt = safRoots.value.isEmpty() && dir == storageRepo.workspaceRoot
                 )
             }
             val s = settings.value
@@ -261,7 +314,8 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
                     currentCategory = null,
                     isSearchMode = false,
                     selectedIds = emptySet(),
-                    isLoading = true
+                    isLoading = true,
+                    needsSafAccessPrompt = false
                 )
             }
             val s = settings.value
@@ -315,6 +369,13 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun openCategory(category: ExplorerCategory, title: String) {
+        if (category == ExplorerCategory.INTERNAL_STORAGE) {
+            val internalRoot = safRoots.value.firstOrNull { !it.isSdCard }
+            if (internalRoot != null) {
+                openSafTree(Uri.parse(internalRoot.treeUri), internalRoot.displayName, clearStack = true)
+                return
+            }
+        }
         if (category == ExplorerCategory.SD_CARD) {
             val sdRoot = safRoots.value.firstOrNull { it.isSdCard }
             if (sdRoot != null) {
@@ -324,6 +385,12 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
         }
         safNavigationStack.clear()
         viewModelScope.launch {
+            val needsPrompt = when (category) {
+                ExplorerCategory.FAVORITES, ExplorerCategory.TRASH -> false
+                ExplorerCategory.INTERNAL_STORAGE -> safRoots.value.none { !it.isSdCard }
+                ExplorerCategory.SD_CARD -> safRoots.value.none { it.isSdCard }
+                else -> safRoots.value.isEmpty()
+            }
             _explorer.update {
                 it.copy(
                     title = title,
@@ -332,10 +399,12 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
                     currentCategory = category,
                     isSearchMode = false,
                     selectedIds = emptySet(),
-                    isLoading = true
+                    isLoading = true,
+                    needsSafAccessPrompt = needsPrompt
                 )
             }
             val s = settings.value
+            val safUris = safRoots.value.map { Uri.parse(it.treeUri) }
             val items = if (category == ExplorerCategory.FAVORITES) {
                 favorites.value.map { fav ->
                     val f = File(fav.uriOrPath).takeIf { it.exists() }
@@ -357,7 +426,8 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
                     largeFileThresholdMb = s.largeFileThresholdMb,
                     showHidden = s.showHiddenFiles,
                     sortField = _explorer.value.sortField,
-                    sortOrder = _explorer.value.sortOrder
+                    sortOrder = _explorer.value.sortOrder,
+                    safTreeUris = safUris
                 )
             }
             _explorer.update { it.copy(items = items, isLoading = false) }
@@ -387,7 +457,8 @@ class MamoViewModel(application: Application) : AndroidViewModel(application) {
     fun executeSearch(filter: AdvancedSearchFilter) {
         viewModelScope.launch {
             _explorer.update { it.copy(searchFilter = filter, isSearchMode = true, isLoading = true) }
-            val results = storageRepo.searchFiles(filter, _explorer.value.currentLocalDir)
+            val safUris = safRoots.value.map { Uri.parse(it.treeUri) }
+            val results = storageRepo.searchFiles(filter, _explorer.value.currentLocalDir, safUris)
             _explorer.update { it.copy(items = results, isLoading = false) }
         }
     }
