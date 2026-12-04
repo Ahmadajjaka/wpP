@@ -1,0 +1,53 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Brand & Splash Tokens
+val SplashMidnight = Color(0xFF080B12)
+val TitaniumHighlight = Color(0xFFF1F5FA)
+val TitaniumSilver = Color(0xFFC5CEDB)
+val TitaniumShadow = Color(0xFF6B7587)
+val ElectricBlueAccent = Color(0xFF3B82F6)
+val ElectricBlueGlow = Color(0xFF60A5FA)
+
+// Dark Theme Palette (Obsidian & Titanium)
+val DarkBackground = Color(0xFF0B0F17)
+val DarkSurface = Color(0xFF111622)
+val DarkSurfaceVariant = Color(0xFF1A2232)
+val DarkSurfaceElevated = Color(0xFF212B3E)
+val DarkPrimary = Color(0xFF4C8DFF)
+val DarkOnPrimary = Color(0xFF04142E)
+val DarkPrimaryContainer = Color(0xFF163566)
+val DarkOnPrimaryContainer = Color(0xFFD6E4FF)
+val DarkSecondary = Color(0xFF94A3B8)
+val DarkOnSecondary = Color(0xFF0F172A)
+val DarkSecondaryContainer = Color(0xFF232E42)
+val DarkOnSecondaryContainer = Color(0xFFE2E8F0)
+val DarkTertiary = Color(0xFF38BDF8)
+val DarkOnSurface = Color(0xFFF1F5F9)
+val DarkOnSurfaceVariant = Color(0xFF94A3B8)
+val DarkOutline = Color(0xFF2D3A52)
+
+// Light Theme Palette (Porcelain & Cobalt)
+val LightBackground = Color(0xFFF5F7FB)
+val LightSurface = Color(0xFFFFFFFF)
+val LightSurfaceVariant = Color(0xFFEAF0F8)
+val LightSurfaceElevated = Color(0xFFFFFFFF)
+val LightPrimary = Color(0xFF1D5FD6)
+val LightOnPrimary = Color(0xFFFFFFFF)
+val LightPrimaryContainer = Color(0xFFDCE7FF)
+val LightOnPrimaryContainer = Color(0xFF0B275C)
+val LightSecondary = Color(0xFF475569)
+val LightOnSecondary = Color(0xFFFFFFFF)
+val LightSecondaryContainer = Color(0xFFE2E8F0)
+val LightOnSecondaryContainer = Color(0xFF1E293B)
+val LightTertiary = Color(0xFF0284C7)
+val LightOnSurface = Color(0xFF0F172A)
+val LightOnSurfaceVariant = Color(0xFF475569)
+val LightOutline = Color(0xFFCBD5E1)
+
+// Semantic Status Colors
+val StatusEmerald = Color(0xFF10B981)
+val StatusAmber = Color(0xFFF59E0B)
+val StatusCoral = Color(0xFFEF4444)
+val StatusViolet = Color(0xFF8B5CF6)

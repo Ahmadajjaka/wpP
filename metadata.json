@@ -1,0 +1,6 @@
+{
+  "name": "MAMO Files",
+  "description": "MAMO Files — Your Files. Your Control. Offline-first Android file manager, universal archive extractor & creator, smart file recognizer, and document/media converter.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,32 @@
+<resources>
+    <string name="app_name">MAMO Files</string>
+    <string name="tagline">ملفاتك. تحت تحكمك.</string>
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_explorer">المستكشف</string>
+    <string name="nav_tools">الأدوات</string>
+    <string name="nav_history">السجل</string>
+    <string name="extract_any_archive">فك ضغط أي أرشيف</string>
+    <string name="open_file">فتح ملف</string>
+    <string name="compress_files">ضغط الملفات</string>
+    <string name="convert_files">تحويل الصيغ</string>
+    <string name="smart_extract">المستخرج الذكي</string>
+    <string name="search_files">بحث الملفات</string>
+    <string name="recent_files">الملفات الحديثة</string>
+    <string name="internal_storage">الذاكرة الداخلية</string>
+    <string name="sd_card">بطاقة SD</string>
+    <string name="downloads">التنزيلات</string>
+    <string name="documents">المستندات</string>
+    <string name="images">الصور</string>
+    <string name="videos">الفيديو</string>
+    <string name="audio">الصوت</string>
+    <string name="archives">الأرشيفات</string>
+    <string name="apk_files">ملفات APK</string>
+    <string name="large_files">الملفات الكبيرة</string>
+    <string name="hidden_files">الملفات المخفية</string>
+    <string name="favorites">المفضلة</string>
+    <string name="trash">سلة المحذوفات</string>
+    <string name="settings">الإعدادات</string>
+    <string name="open_with_external">فتح بتطبيق خارجي</string>
+    <string name="notification_channel_ops">عمليات الملفات والأرشيف</string>
+    <string name="notification_channel_ops_desc">إشعارات التقدم لفك الضغط والضغط وتحويل الملفات</string>
+</resources>
