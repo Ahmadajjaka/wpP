@@ -49,7 +49,7 @@ jobs:
       - name: Run Archive Engine Tests
         run: |
           ./gradlew :app:testDebugUnitTest \
-            --tests "com.example.core.archive.ArchiveEngineTest" \
+            --tests "com.example.ArchiveEngineTest" \
             --stacktrace
 
       - name: Build Debug APK
