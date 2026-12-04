@@ -1,5 +1,4 @@
-
-name: MAMO Files - Fixed Android APK Build
+name: MAMO Files - Stable Android APK Build
 
 on:
   push:
@@ -9,7 +8,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: mamo-files-${{ github.ref }}
@@ -24,6 +23,8 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
+        with:
+          persist-credentials: true
 
       - name: Setup JDK 21
         uses: actions/setup-java@v5
@@ -43,31 +44,84 @@ jobs:
       - name: Grant Gradle Permissions
         run: chmod +x gradlew
 
-      # Run the archive engine tests with JDK 21.
-      # The separate Robolectric test currently targets
-      # Android SDK 36 and needs its own compatibility fix.
+      # Create a stable Android debug keystore.
+      - name: Create and Persist Debug Keystore
+        shell: bash
+        run: |
+          if [ ! -f debug.keystore ]; then
+            echo "Creating Android debug keystore..."
+
+            keytool -genkeypair \
+              -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+
+            echo "Debug keystore created."
+
+            # Save the key in the repository on main/master.
+            if [ "$GITHUB_EVENT_NAME" != "pull_request" ] && \
+              { [ "$GITHUB_REF_NAME" = "main" ] || [ "$GITHUB_REF_NAME" = "master" ]; }; then
+
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+              git add -f debug.keystore
+              git commit -m "chore: save stable Android debug keystore [skip ci]"
+              git push origin "HEAD:$GITHUB_REF_NAME"
+
+              echo "Stable keystore saved to repository."
+            else
+              echo "Temporary keystore created for this build."
+            fi
+          else
+            echo "Existing stable debug keystore found."
+          fi
+
+      - name: Verify Debug Keystore
+        run: |
+          test -f debug.keystore
+          keytool -list \
+            -keystore debug.keystore \
+            -storepass android \
+            -alias androiddebugkey
+
+      # Run archive engine unit tests.
       - name: Run Archive Engine Tests
         run: |
           ./gradlew :app:testDebugUnitTest \
             --tests "com.example.ArchiveEngineTest" \
             --stacktrace
 
+      # Build Android APK.
       - name: Build Debug APK
         run: |
           ./gradlew :app:assembleDebug \
             --stacktrace
 
+      # Verify generated APK.
       - name: Verify APK
         run: |
           APK="app/build/outputs/apk/debug/app-debug.apk"
+
           test -f "$APK"
+
+          echo "APK successfully generated."
           ls -lh "$APK"
+
+          echo "APK SHA256:"
           sha256sum "$APK"
 
+      # Upload APK to GitHub Actions.
       - name: Upload MAMO Files APK
         uses: actions/upload-artifact@v4
         with:
           name: MAMO-Files-Debug-APK
-          path: app/build/outputs/apk/debug/*.apk
+          path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 14
